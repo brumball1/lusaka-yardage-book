@@ -69,9 +69,14 @@ const load=o=>{if(o&&o.rounds&&typeof o.rounds==='object')S={...S,...o}};
 try{load(JSON.parse(localStorage.getItem(K)))}catch(e){}
 S.view='map';try{const q=new URLSearchParams(location.hash.slice(1)),b=(q.get('b')||'').split(',').map(Number);if(b.length===BAG.length&&b.every(x=>x>20&&x<330)&&!Object.keys(S.bag).length){S.bag=Object.fromEntries(BAG.map((x,i)=>[x[0],b[i]]));if(/^(back|reg|blue)$/.test(q.get('t')))S.tee=q.get('t')}}catch(e){}
 if(!S.rounds[S.cur])newRound();
+// bring in a round from a link or pasted code: 1p3_x.y.club_x.y.club z 2p1_... ; never replaces a hole already played here
+const bring=(text,again)=>{const m=/(?:^|[#&?]r=)((?:\d+p\d+(?:_-?\d+\.-?\d+\.\d*)+z?)+)/.exec(String(text).trim());if(!m)return-1;if(!again&&S.imp===m[1])return 0;S.imp=m[1];const r=S.rounds[S.cur];let n=0;
+  for(const part of m[1].split('z')){const q=/^(\d+)p(\d+)_(.+)$/.exec(part);if(!q||q[1]<1||q[1]>18||r.holes[q[1]]?.shots?.length)continue;
+    r.holes[q[1]]={green:true,putts:+q[2],u:Date.now(),shots:q[3].split('_').map(z=>{const[x,y,c]=z.split('.');const o={x:+x,y:+y};if(c!==''&&BAG[c])o.c=BAG[c][0];return o})};n++}
+  const tt=/[#&]t=(back|reg|blue)/.exec(text);if(tt)S.tee=r.tee=tt[1];store();return n};
 const R=()=>S.rounds[S.cur],get=n=>R().holes[n]||{shots:[],putts:null,green:false,u:0};
 const store=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){note='This phone is blocking saving; keep the page open'}};
-self.claude?.hot?.snapshot?.(()=>S);
+if(location.hash.includes('r='))bring(location.hash);
 // saving to the account: one write at a time, always the latest state
 let busy=false,dirty=new Set(),timer;
 const push=async()=>{if(!db||busy||!dirty.size)return;busy=true;const id=[...dirty][0];dirty.delete(id);let ok=true;
@@ -200,6 +205,7 @@ const cover=()=>{const done=HS.filter(h=>total(get(h.n))!=null).length;$('#p0 .l
 <div><h3>Live GPS</h3><div class="box"><button data-act="gps" aria-pressed="${!!S.gps}"><span>${S.gps?'On':'Off'}<small id="gst">${esc(gmsg||'Shows where you are and live distances')}</small></span>${ic('ok')}</button></div><p class="fine" id="off" style="margin-top:8px">${esc(offmsg)}</p></div>
 <div><h3>Distances</h3><div class="seg"><button data-unit="m" aria-pressed="${S.unit==='m'}">Metres</button><button data-unit="yd" aria-pressed="${S.unit==='yd'}">Yards</button></div></div>
 <div><h3>Your Club Distances</h3><div class="box">${BAG.map(([c])=>`<div class="bag"><strong>${c}</strong><span>${u(far(c))} ${U()}</span><div class="step"><button data-bag="${c}" data-by="-5" aria-label="${c} shorter">−</button><button data-bag="${c}" data-by="5" aria-label="${c} longer">+</button></div></div>`).join('')}</div><p class="fine" style="margin-top:8px">Club advice uses these. They start at my estimate for someone shooting about 100, so set your own.</p></div>
+<div><h3>Bring In a Round</h3><div class="box"><div class="row"><input id="code" aria-label="Round code" placeholder="Paste your code" autocomplete="off" autocapitalize="off" style="flex:1;font-size:17px;font-family:inherit;border:0;border-radius:14px;background:var(--fill);color:var(--ink);padding:0 14px"><button class="go" data-act="bring" style="flex:0 0 96px">Add</button></div></div><p class="fine" id="brs" style="margin-top:8px">Adds holes you played elsewhere. Holes already scored here are kept.</p></div>
 <div><h3>How It Works</h3><div class="box"><p>Swipe to turn the page, or tap a hole on the map above.</p><p>Turn on GPS and walk to your ball, then press Ball Is Here. Without GPS, tap the map where it finished. Drag a marker to correct it.</p><p>Pinch the map to zoom, then drag with one finger to move around. The arrows still turn the page.</p><p>On the green, enter your putts and the score adds up itself.</p></div></div>
 <p class="fine">The drawn map is traced from aerial photos, so small trees may be missing or slightly off. Distances can be several metres out, and tee markers move daily. Check with your caddie, especially over water. Phone GPS is usually good to about 5 m, and worse under trees.</p>
 <p class="fine">Unofficial guide, not connected with Lusaka Golf Club. Map data © OpenStreetMap contributors (ODbL); trees traced from Esri and Maxar aerial imagery. Scorecard: allsquaregolf.com, golfcore.org and golfpass.com; sources disagree on stroke index, so go by the club's card.</p></div></div></div>`};
@@ -256,7 +262,7 @@ book.addEventListener('click',e=>{const t=e.target,b=t.closest('button,[data-hol
   if(d.bag){S.bag={...S.bag,[d.bag]:Math.max(20,Math.min(320,far(d.bag)+(S.unit==='m'?+d.by:d.by/1.09361)))};store();clearTimeout(self.bt);self.bt=setTimeout(setup,1200);const l=$('#p0 .leaf'),y=l.scrollTop;all();l.scrollTop=y;return}if(d.view){S.view=d.view;store();cover();for(let k=1;k<19;k++)if(Math.abs(k-S.page)<2)draw(k);return}if(d.unit){S.unit=d.unit;store();return all()}if(d.tee){S.tee=R().tee=d.tee;for(const k in R().holes){const q=R().holes[k];if(q.tee&&!q.shots.length){delete q.tee;q.u=Date.now()}}save();return all()}
   if(d.round){S.cur=d.round;store();return all()}
   if(d.del){if(ask!==d.del){ask=d.del;return card()}ask='';S.rounds[d.del].deleted=true;save(d.del);if(d.del===S.cur)newRound();store();return all()}
-  if(d.act==='gps'){S.gps?gpsOff():gpsOn();cover();if(S.page>0&&S.page<19)draw(S.page);return}if(d.act==='more'){const l=pages[n].firstChild;l.scrollTo({top:l.clientHeight-120,behavior:calm.matches?'instant':'smooth'});return}if(d.act==='new'){newRound();store();all();return go(1)}
+  if(d.act==='bring'){const k=bring(document.getElementById('code').value,true);if(k>0){all()}document.getElementById('brs').textContent=k>0?k+(k===1?' hole':' holes')+' added. See the scorecard on the last page.':k===0?'Those holes are already scored here.':'That code does not look right. Copy all of it and try again.';return}if(d.act==='gps'){S.gps?gpsOff():gpsOn();cover();if(S.page>0&&S.page<19)draw(S.page);return}if(d.act==='more'){const l=pages[n].firstChild;l.scrollTo({top:l.clientHeight-120,behavior:calm.matches?'instant':'smooth'});return}if(d.act==='new'){newRound();store();all();return go(1)}
   if(!h)return;const g=copy(n),last=g.shots[g.shots.length-1];
   if(d.putts){g.putts=+d.putts;return put(n,g)}if(d.club){last.c=last.c===d.club?'':d.club;return put(n,g)}
   if(d.act==='zoom'){if(zoom[n])zoom[n]=null;else{const lv=near(h),a=lv?loc(h):last?pt(last):h.par>3?h.shots[0].aim:h.green,q=lv||last?h.green:a,m=dist(a,q)||1,s=Math.min(.5,45/m);const c=[a[0]+(q[0]-a[0])*s,a[1]+(q[1]-a[1])*s];zoom[n]={x:X(h,c),y:Y(h,c),k:1/2.4}}return draw(n)}
@@ -267,6 +273,7 @@ book.addEventListener('click',e=>{const t=e.target,b=t.closest('button,[data-hol
 for(const ev of['touchstart','touchmove','touchend','pointerdown'])addEventListener(ev,()=>{touch=Date.now()},{passive:true,capture:true});
 setInterval(()=>{if(S.gps)paint()},2000);if(S.gps)gpsOn();
 const offline=m=>{offmsg=m;const e=document.getElementById('off');if(e)e.textContent=m};
+if(navigator.serviceWorker?.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>offline('Saved for offline use on this phone.')).catch(()=>offline('Could not save for offline use, so keep this page open.'));
 }
 </script></body></html>
